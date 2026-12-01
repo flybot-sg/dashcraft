@@ -373,14 +373,15 @@
        (edit (:schema selected) value on-change))]))
 
 (defmethod edit :multi [schema value on-change]
-  (let [dispatch-key (:dispatch (m/properties schema))
-        current-dispatch (get value dispatch-key)
+  (let [dispatch-fn (m/eval (:dispatch (m/properties schema)) (m/options schema))
+        current-dispatch (dispatch-fn value)
         matched-dispatch (if (some #(= current-dispatch (first %)) (m/children schema))
                            current-dispatch
                            (ffirst (m/children schema)))]
     [:div.malli-editor-multi
      [:div.malli-editor-multi-select
-      [:span.malli-editor-dispatch-key (pr-str dispatch-key)]
+      (when (keyword? dispatch-fn)
+        [:span.malli-editor-dispatch-key (pr-str dispatch-fn)])
       [:select
        {:on {:change (fn [e]
                        (let [selected-dispatch (-> e .-target .-value edn/read-string)
@@ -390,6 +391,32 @@
          [:option {:value (pr-str dispatch) :selected (= dispatch matched-dispatch)}
           (pr-str dispatch)])]]
      (edit (mu/get schema matched-dispatch) value on-change)]))
+
+^:rct/test
+(comment
+  (defn choice
+    "Dispatch label and selected option of a `:multi` editor."
+    [[_ [_ label [_ _ options]]]]
+    [(last label) (some (fn [[_ {:keys [selected]} text]] (when selected text)) options)])
+
+  (def by-key [:multi {:dispatch :type}
+               [:a [:map [:type [:= :a]]]]
+               [:b [:map [:type [:= :b]]]]])
+
+  (choice (edit by-key {:type :b} identity))
+  ;=> [":type" ":b"]
+
+  ;; no branch matches: the first one
+  (choice (edit by-key {} identity))
+  ;=> [":type" ":a"]
+
+  ;; a function dispatch has no label
+  (choice (edit [:multi {:dispatch first}
+                 [:a [:tuple [:= :a] :int]]
+                 [:b [:tuple [:= :b] :string]]]
+                [:b "x"] identity))
+  ;=> [nil ":b"]
+  )
 
 (defmethod edit :schema [schema value on-change]
   (edit (m/deref schema) value on-change))
