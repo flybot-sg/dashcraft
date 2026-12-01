@@ -373,7 +373,7 @@
        (edit (:schema selected) value on-change))]))
 
 (defmethod edit :multi [schema value on-change]
-  (let [dispatch-fn (:dispatch (m/properties schema))
+  (let [dispatch-fn (m/eval (:dispatch (m/properties schema)) (m/options schema))
         current-dispatch (dispatch-fn value)
         matched-dispatch (if (some #(= current-dispatch (first %)) (m/children schema))
                            current-dispatch
